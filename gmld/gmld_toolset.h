@@ -6,16 +6,28 @@
 
 //typedef uint8_t* GmFileRaw;
 
+
+struct GmSymbol;
+struct GmRelocation;
+
 typedef struct 
 {
 	SectionType stype;
 	SectionFlags sflags;
 
-	size_t length;
+	size_t infile_index; //could be left undefined when appending a new section
+ 
+	size_t length; //used for raw bytes
 
-	size_t entries_count;
+	size_t entries_count; //used for table types
 
-	uint8_t* data;
+	union GmSectionData
+	{
+		uint8_t*raw;
+		struct GmSymbol*symbols;
+		struct GmRelocation*relocations;
+	} data;
+	//uint8_t* data;
 	char* sname;
 } GmSection; //high level structure used for interfacting with gmld
 
@@ -31,7 +43,8 @@ typedef struct
 	size_t syminfo; 
 	
 	const char* name;
-	const uint8_t* data;
+	//const uint8_t* data;
+	//symbol is just a reference
 } GmSymbol;
 
 typedef struct
@@ -59,8 +72,8 @@ uint8_t*gmld_update_abi(const uint8_t*file, size_t*reslength); //for testing
 bool gmld_check_format(const uint8_t*file, size_t buflen); //check if it's a valid gm2 file
 
 GmSection* gmld_parse_sections(const uint8_t* file, size_t*seccount);
-GmSymbol* gmld_parse_symtab(const GmSection*symtab);
-GmRelocation* gmld_parse_reloctab(const GmSection*reloctab);
+bool gmld_parse_symtab(GmSection*symtab);
+bool gmld_parse_reloctab(GmSection*reloctab);
 
 bool gmld_parse_full(const uint8_t* file, GmFile*result);
 uint8_t* gmld_collect_file(const GmFile* source, size_t*ressize);

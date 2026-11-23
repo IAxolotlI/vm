@@ -69,7 +69,7 @@ typedef struct
 {
 	SymSemantics ssem;
 	SymType stype;
-	size_t ssecindex; //index of the section the symbol belongs to
+	size_t ssecindex; //index of the section the symbol refers to
 	size_t offset; //from the beginning of the section
 	size_t size;
 	size_t syminfo; //reserved
