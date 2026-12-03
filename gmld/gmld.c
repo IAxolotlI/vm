@@ -29,7 +29,7 @@ int main()
 	for(size_t i=0; i<sc; i++)
 	{
 		LOG_INFO("section %s", parsed[i].sname);
-		uint8_t*printhead=parsed[i].data;;
+		uint8_t*printhead=parsed[i].data.raw;
 		for(size_t i1=0; i1<parsed[i].length; i1+=4)
 		{
 			LOG_INFO("%2x %2x %2x %2x",
@@ -45,10 +45,49 @@ int main()
 
 	GmFile deepparsed;
 	if(!gmld_parse_full(prog2, &deepparsed)) return 1;
-	uint8_t*prog3=gmld_collect_file(&deepparsed, &newlen);
-	for(size_t i=0; i<newlen; i++)
+	GmSection st=
 	{
-		putc(prog3[i], stdout);
+		.stype=GMLD_SYMTAB,
+		.sflags=GMLD_READ,
+		.entries_count=0,
+		.data.symbols=NULL,
+		.sname=strmkdyn(".symtab_test")
+	};
+	GmSymbol sm=
+	{
+		.ssem=GMLD_DATA,
+		.stype=GMLD_GLOBAL,
+		.offset=2,
+		.size=10,
+		.syminfo=0,
+		.name=strmkdyn("test_symbol")
+	};
+	if(!gmld_mark_symbol(&st, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
+	if(!gmld_add_section(&deepparsed, &st)) { LOG_BUG("didn't add section"); return 1; };
+	
+	uint8_t*prog3=gmld_collect_file(&deepparsed, &newlen);
+	//for(size_t i=0; i<newlen; i++)
+	//{
+	//	putc(prog3[i], stdout);
+	parsed=gmld_parse_sections(prog3, &sc);
+	if(!parsed) { LOG_BUG("parsing prog3 returned error"); free(prog2); free(prog); return 0;}
+	LOG_INFO("%zu sections found:", sc);
+	for(size_t i=0; i<sc; i++)
+	{
+		LOG_INFO("section %s", parsed[i].sname);
+		uint8_t*printhead=parsed[i].data.raw;
+		for(size_t i1=0; i1<parsed[i].length; i1+=4)
+		{
+			LOG_INFO("%2x %2x %2x %2x",
+				*printhead,
+				(i1+1<parsed[i].length ? printhead[1] : 0),
+				(i1+2<parsed[i].length ? printhead[2] : 0),
+				(i1+3<parsed[i].length ? printhead[3] : 0)
+				);
+			printhead+=4;
+		}
+		LOG_INFO("\n");
 	}
-	free(prog2); free(prog);
+	printf("\n%s\n", (gmld_check_format(prog3, newlen) ? "true" : "false")); //
+	free(prog2); free(prog); free(prog3);
 }

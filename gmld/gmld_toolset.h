@@ -4,11 +4,20 @@
 #include "gmld_defs.h"
 #include "format.h"
 
-//typedef uint8_t* GmFileRaw;
-
-
 struct GmSymbol;
 struct GmRelocation;
+
+typedef struct 
+{
+	struct GmSection*data;
+	struct GmSecnode*next;
+} GmSecNode;
+
+typedef struct
+{
+	GmSecNode*head;
+	GmSecNode*tail;
+} GmSecList;
 
 typedef struct 
 {
@@ -23,47 +32,49 @@ typedef struct
 
 	union GmSectionData
 	{
-		uint8_t*raw;
-		struct GmSymbol*symbols;
-		struct GmRelocation*relocations;
+		uint8_t*raw; //can not be safely freed as is points to the original file (owned by the buffer)
+		struct GmSymbol*symbols; 		//both can be freed because allocated internally
+		struct GmRelocation*relocations;   //owned by the section
 	} data;
-	//uint8_t* data;
-	char* sname;
+	// when creating a new section with raw data,
+	// the creator should hold the buffer themselves
+	char* sname; //allocated internally, owned by the section
 } GmSection; //high level structure used for interfacting with gmld
 
-typedef struct
+struct GmSymbol 
 {
 	SymSemantics ssem;
 	SymType stype;
 
-	const GmSection*target;
+	const GmSection*target; //not owned
 
 	size_t offset;
 	size_t size;
 	size_t syminfo; 
 	
-	const char* name;
-	//const uint8_t* data;
-	//symbol is just a reference
-} GmSymbol;
+	const char* name; //owned by GmSymbol
+};
 
-typedef struct
+struct GmRelocation
 {
 	SymSemantics reqs;
 
-	const GmSection*target;
-	const char*requested_symbol;
+	const GmSection*target; //not owned by GmRelocation instance
+	const char*requested_symbol; //owned by instance
 
 	size_t offset;
-} GmRelocation;
+};
 
 
 typedef struct
 {
 	uint8_t header[GM_HEADER_SIZE];
 	size_t seccount;
-	GmSection*sections;
+	GmSection*sections; //owned by instance of GmFile
 } GmFile;
+
+typedef struct GmSymbol GmSymbol;
+typedef struct GmRelocation GmRelocation;
 
 //some of the following funcitons will probably get moved into .c and made static
 
@@ -79,7 +90,7 @@ bool gmld_parse_full(const uint8_t* file, GmFile*result);
 uint8_t* gmld_collect_file(const GmFile* source, size_t*ressize);
 
 bool gmld_add_section(GmFile* target, const GmSection*section); //file gets modified
-bool gmld_mark_symbol(GmSection* symtab, const GmSymbol*symbol);
+bool gmld_mark_symbol(GmSection* symtab, const GmSection*target, const GmSymbol*symbol);
 bool gmld_mark_relocation(GmSection* reloctab, const GmRelocation*reloc);
 
 bool gmld_strip_section(GmFile* target, size_t id);

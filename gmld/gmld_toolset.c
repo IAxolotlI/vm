@@ -7,8 +7,15 @@
 #include <stdlib.h> 
 #include <string.h>
 
+static bool gmld_check_symtab(const uint8_t*file, const gm_sectable_entry*symtab);
+
 bool gmld_check_format(const uint8_t*file, size_t buflen)
 {
+	if(buflen<GM_HEADER_SIZE+sizeof(gm_sectable_header))
+	{
+		LOG_INFO("Invalid file size");
+		return false;
+	}
 	for(size_t i=0; i<sizeof(GM_MAGIC); i++)
 		if(file[i]!=GM_MAGIC[i])
 		{
@@ -18,10 +25,78 @@ bool gmld_check_format(const uint8_t*file, size_t buflen)
 	size_t*codelen=(void*)(file+16);
 	if(buflen-GM_HEADER_SIZE!=(*codelen))
 	{
-		LOG_INFO("code length doesn't match");
+		LOG_ERROR("code length doesn't match");
+		LOG_ERROR("%zu (in gm file header) != %zu (in reality)", *codelen, buflen-GM_HEADER_SIZE);
 		return false;
 	}
 	gm_sectable_header*sechead=(void*)(file+GM_HEADER_SIZE);
+	if(sechead->seccounter==0) return true;
+	if(buflen<(GM_HEADER_SIZE+sizeof(gm_sectable_header)+sizeof(gm_sectable_entry)*sechead->seccounter))
+	{
+		LOG_ERROR("file can not fit its section table");
+		LOG_ERROR("%zu < %zu", buflen, GM_HEADER_SIZE+sizeof(gm_sectable_header)+sizeof(gm_sectable_entry)*sechead->seccounter);
+		return false;
+	}
+	if(buflen<=sechead->strtable_offset)
+	{
+		LOG_ERROR("sectable string table is OOB");
+		LOG_ERROR("strtable offset by %zu", sechead->strtable_offset);
+		return false;
+	}
+	if(sechead->sectable_offset!=(GM_HEADER_SIZE+sizeof(gm_sectable_header)))
+	{
+		LOG_ERROR("non-standard sectable location ... unsupported");
+		LOG_ERROR("%zu instead of %zu", sechead->sectable_offset, GM_HEADER_SIZE+sizeof(gm_sectable_header));
+		return false;
+	}
+	char*rptr=(void*)(file+sechead->strtable_offset);
+	for(size_t i=0; i<sechead->seccounter; i++)
+	{
+		while(1)
+		{
+			if((uint8_t*)rptr-file>=buflen)
+			{
+				LOG_ERROR("went OOB while parsing strtable");
+				LOG_ERROR("parsing for #%zu section", i);
+				return false;
+			}
+			if(*rptr=='\0') {rptr++; break;}
+			rptr++;
+		}
+	} //rptr now points at first byte after strtable
+	if(sechead->strtable_size!=((uint8_t*)rptr-(file+sechead->strtable_offset))) //0 1 2 3 4 5 6 7
+	{
+		LOG_ERROR("string table size is invalid");
+		LOG_ERROR("%zu (in header) != %zu (in reality)", sechead->strtable_size, (uint8_t*)rptr-(file+sechead->strtable_offset));
+	}
+	gm_sectable_entry*entr=(void*)(file+sechead->sectable_offset);
+	for(size_t i=0; i<sechead->seccounter; i++)
+	{
+		if(entr->offset<sechead->strtable_offset)
+		{
+			LOG_ERROR("section data overlaps with section table");
+			LOG_ERROR("%zu (section start) < %zu (sectable end)", entr->offset, sechead->strtable_offset);
+			return false;
+		}
+		if(entr->offset<(sechead->strtable_offset+sechead->strtable_size))
+		{
+			LOG_ERROR("section data overlaps with section string table");
+			LOG_ERROR("%zu (section start) < %zu (string table end)", entr->offset, sechead->strtable_offset+sechead->strtable_size);
+			return false;
+		}
+		if(entr->offset>=buflen)
+		{
+			LOG_ERROR("section offset is OOB");
+			return false;
+		}
+		if((entr->offset+entr->length)>buflen)
+		{
+			LOG_ERROR("section data goes OOB");
+			return false;
+		}
+		entr++;
+	}
+	return true;
 }
 
 uint8_t*gmld_update_abi(const uint8_t*loaded, size_t*reslength)
@@ -92,7 +167,8 @@ GmSection*gmld_parse_sections(const uint8_t*file, size_t*seccount)
 	uint8_t header[GM_HEADER_SIZE];
 	memcpy(header, (uint8_t*)file, GM_HEADER_SIZE);
 	gm_sectable_header sechead;
-	memcpy(&sechead, (uint8_t*)file+GM_HEADER_SIZE, sizeof(sechead));
+	sechead=*((gm_sectable_header*)(void*)(file+GM_HEADER_SIZE));
+	//memcpy(&sechead, (uint8_t*)file+GM_HEADER_SIZE, sizeof(sechead));
 
 	gm_sectable_entry*secptr=(void*)((uint8_t*)file+sechead.sectable_offset);
 	char*secnameptr=(void*)((uint8_t*)file+sechead.strtable_offset);
@@ -111,7 +187,18 @@ GmSection*gmld_parse_sections(const uint8_t*file, size_t*seccount)
 		ret[i].sflags=secptr->sflags;
 		ret[i].length=secptr->length;
 		ret[i].entries_count=secptr->entries;
-		ret[i].sname=secnameptr;
+		//ret[i].sname=secnameptr;
+		ret[i].sname=malloc(strlen(secnameptr)+1);
+		if(!ret[i].sname)
+		{
+			LOG_ERROR("failed to allocate secname string");
+			LOG_INFO("of length %zu", strlen(secnameptr)+1);
+			for(size_t i1=0; i1<i; i1++)
+				free(ret[i1].sname);
+			free(ret);
+			return NULL;
+		}
+		memcpy(ret[i].sname, secnameptr, strlen(secnameptr)+1);
 		ret[i].data.raw=(uint8_t*)file+secptr->offset;
 		ret[i].infile_index=i;
 
@@ -165,7 +252,7 @@ static size_t gmld_section_length(const GmSection*source)
 	}
 }
 
-static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize)
+static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize) //ALWAYS allocates new buffer
 {
 	switch(source->stype)
 	{
@@ -183,12 +270,12 @@ static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize)
 			{
 				gm_symtab_entry empl=
 				{
-					.ssem=source->data.symbols[i].ssem;
-					.stype=source->data.symbols[i].stype;
-					.ssecindex=source->data.symbols[i].target->infile_index;
-					.offset=source->data.symbols[i].offset;
-					.size=source->data.symbols[i].size;
-					.syminfo=source->data.symbols[i].syminfo;
+					.ssem=source->data.symbols[i].ssem,
+					.stype=source->data.symbols[i].stype,
+					.ssecindex=source->data.symbols[i].target->infile_index, //causes invalid read after GmFile->sections is reallocated
+					.offset=source->data.symbols[i].offset,
+					.size=source->data.symbols[i].size,
+					.syminfo=source->data.symbols[i].syminfo
 				};
 				memcpy(pptr, &empl, sizeof(gm_symtab_entry));
 				pptr+=sizeof(gm_symtab_entry);
@@ -214,9 +301,9 @@ static uint8_t*gmld_make_raw(const GmSection* source, size_t*outsize)
 			{
 				gm_reltab_entry entr=
 				{
-					.target_secid=source->data.relocations[i].target->infile_index;
-					.target_offset=source->data.relocations[i].offset;
-					.reqs=source->data.relocations[i].reqs;
+					.target_secid=source->data.relocations[i].target->infile_index,
+					.target_offset=source->data.relocations[i].offset,
+					.reqs=source->data.relocations[i].reqs
 				};
 				memcpy(pptr, &entr, sizeof(gm_reltab_entry));
 				pptr+=sizeof(gm_reltab_entry);
@@ -250,7 +337,8 @@ uint8_t*gmld_collect_file(const GmFile* source, size_t*ressize)
 	for(size_t i=0; i<source->seccount; i++)
 	{
 		total_size+=sizeof(gm_sectable_entry);
-		total_size+=source->sections[i].length;
+		//total_size+=source->sections[i].length;
+		total_size+=gmld_section_length(&(source->sections[i]));
 		total_size+=strlen(source->sections[i].sname)+1;
 
 		strts+=strlen(source->sections[i].sname)+1;	
@@ -280,7 +368,7 @@ uint8_t*gmld_collect_file(const GmFile* source, size_t*ressize)
 		{
 			.stype=source->sections[i].stype,
 			.sflags=source->sections[i].sflags,
-			.length=gmld_section_length(&(source->sections[i]));
+			.length=gmld_section_length(&(source->sections[i])),
 			.entries=source->sections[i].entries_count,
 			.offset=codeoff
 		};
@@ -296,7 +384,7 @@ uint8_t*gmld_collect_file(const GmFile* source, size_t*ressize)
 	}
 	for(size_t i=0; i<source->seccount; i++)
 	{
-		switch(thisentry.stype)
+		switch(source->sections[i].stype)
 		{
 			case(GMLD_SYMTAB):
 			case(GMLD_RELOCTAB):
@@ -317,6 +405,7 @@ uint8_t*gmld_collect_file(const GmFile* source, size_t*ressize)
 					memcpy(printptr, source->sections[i].data.raw, source->sections[i].length); //temporarily copying raw
 					printptr+=source->sections[i].length;
 				}
+		}
 	}
 	return out;
 }
@@ -335,5 +424,27 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 	target->seccount++;
 	free(target->sections);
 	target->sections=replacement;
+	return true;
+}
+
+bool gmld_mark_symbol(GmSection*symtab, const GmSection*target, const GmSymbol*symbol)
+{
+	if(!(symtab->stype==GMLD_SYMTAB)) 
+	{
+		LOG_ERROR("wrong section type to record a symbol into");
+		return false;
+	}
+	GmSymbol*rl=malloc(sizeof(GmSymbol)*(symtab->entries_count+1));
+	if(!rl)
+	{
+		LOG_ERROR("couldn't relocate symtab section buffer");
+		return false;
+	}
+	memcpy(rl, symtab->data.symbols, sizeof(GmSymbol)*(symtab->entries_count));
+	rl[symtab->entries_count]=(GmSymbol)(*symbol);
+	rl[symtab->entries_count].target=target;
+	free(symtab->data.symbols);
+	symtab->data.symbols=rl;
+	symtab->entries_count++;
 	return true;
 }

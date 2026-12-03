@@ -4,12 +4,21 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
+#include <stdlib.h>
 #include "gm.h"
 
 #define GM_ABI_VERSION_OVERRIDE 2
 
 
 //low level structures as stored in the file
+
+static char*strmkdyn(const char*st)
+{
+	char*buff=malloc(strlen(st)+1);
+	if(!buff) return NULL;
+	memcpy(buff, st, strlen(st)+1);
+	return buff;
+}
 
 typedef enum 
 {
@@ -52,17 +61,17 @@ typedef struct
 
 typedef enum
 {
-	FUNCTION=0,
-	DATA,
+	GMLD_FUNCTION=0,
+	GMLD_DATA_RELOC
 } SymSemantics;
 
 typedef enum
 {
-	UNDEFINED=0,
-	GLOBAL,
-	LOCAL,
-	UNIQUE,
-	WEAK
+	GMLD_UNDEFINED=0,
+	GMLD_GLOBAL,
+	GMLD_LOCAL,
+	GMLD_UNIQUE,
+	GMLD_WEAK
 } SymType;
 
 typedef struct
