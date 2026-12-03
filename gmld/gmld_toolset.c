@@ -422,6 +422,26 @@ bool gmld_add_section(GmFile*target, const GmSection*section)
 	replacement[target->seccount]=(GmSection)(*section);
 	replacement[target->seccount].infile_index=target->seccount;
 	target->seccount++;
+	for(size_t i=0; i<target->seccount; i++)
+	{
+		switch(replacement[i].stype)
+		{
+			case(GMLD_SYMTAB):
+			{
+				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
+					replacement[i].data.symbols[i1].target=
+						replacement+(replacement[i].data.symbols[i1].target->infile_index);
+				break;
+			}
+			case(GMLD_RELOCTAB):
+			{
+				for(size_t i1=0; i1<replacement[i].entries_count; i1++)
+					replacement[i].data.relocations[i1].target=
+						replacement+(replacement[i].data.relocations[i1].target->infile_index);
+				break;
+			}
+		}
+	}
 	free(target->sections);
 	target->sections=replacement;
 	return true;

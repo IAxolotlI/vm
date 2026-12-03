@@ -64,6 +64,24 @@ int main()
 	};
 	if(!gmld_mark_symbol(&st, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
 	if(!gmld_add_section(&deepparsed, &st)) { LOG_BUG("didn't add section"); return 1; };
+	//free(st.sname);
+	//free(st.data.symbols); //can't dealloc because it now belongs to deepparsed.sections[1]
+	st=deepparsed.sections[0];
+	st.sname=strmkdyn(".text2");
+	st.sflags=~(GMLD_ENTRY);
+	if(!gmld_add_section(&deepparsed, &st)) { LOG_BUG("didn't add section"); return 1; };
+	//free(st.sname);
+	st=(GmSection)
+	{
+		.stype=GMLD_SYMTAB,
+		.sflags=GMLD_READ,
+		.entries_count=0,
+		.data.symbols=NULL,
+		.sname=strmkdyn(".symtab_test2")
+	};
+	if(!gmld_mark_symbol(&st, &(deepparsed.sections[1]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
+	if(!gmld_mark_symbol(&st, &(deepparsed.sections[0]), &sm)) { LOG_BUG("didn't mark symbol"); return 1; };
+	if(!gmld_add_section(&deepparsed, &st)) { LOG_BUG("didn't add section"); return 1; };
 	
 	uint8_t*prog3=gmld_collect_file(&deepparsed, &newlen);
 	//for(size_t i=0; i<newlen; i++)
@@ -88,6 +106,8 @@ int main()
 		}
 		LOG_INFO("\n");
 	}
-	printf("\n%s\n", (gmld_check_format(prog3, newlen) ? "true" : "false")); //
+	fprintf(stderr, "\n%s\n", (gmld_check_format(prog3, newlen) ? "true" : "false")); //
+	for(size_t i=0; i<newlen; i++)
+		putc((char)prog3[i], stdout);
 	free(prog2); free(prog); free(prog3);
 }
