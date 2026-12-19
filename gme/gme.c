@@ -14,6 +14,8 @@ static void usage(FILE *stream, const char *program) {
 }
 
 int main(int argc, char **argv) {
+	LOGGER_STATE_MODIFY(LOGGER_ENABLE_ERRORS|LOGGER_ENABLE_DEBUG|LOGGER_ENABLE_INFO);
+	LOG_INFO("LOL");
     const char *program = shift(&argc, &argv);
     const char *input_file_path = NULL;
     if (argc == 0) {
