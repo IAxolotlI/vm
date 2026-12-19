@@ -21,6 +21,7 @@ static bool same_file(FILE *input, const char *output) {
 }
 
 int main(int argc, char **argv) {
+    LOGGER_STATE_MODIFY(LOGGER_ENABLE_WARNINGS|LOGGER_ENABLE_ERRORS|LOGGER_ENABLE_DEBUG|LOGGER_ENABLE_INFO);
     if (argc == 1) {
         usage(stdout, argv[0]);
         return 0;
@@ -55,6 +56,7 @@ int main(int argc, char **argv) {
             sources[count++].filename = flag;
         }
     }
+    LOG_DEBUG("parsed options");
 
     if (!count || (gm1 && gm2) || (!gm2 && count != 1)) {
         usage(stderr, argv[0]);
@@ -76,13 +78,17 @@ int main(int argc, char **argv) {
         LOG_ERROR("Couldn't open file `%s`: %s", output_file_path, strerror(errno));
         goto done;
     }
+    LOG_DEBUG("attempting to emit");
     result = gm2 ? emit_gm2_from_program(sources, count, output)
                  : emit_bytecode_from_program(sources[0].filename, sources[0].input, output);
+    LOG_DEBUG("emission done with result %d", result);
     if (fclose(output) != 0) result = 1;
+    LOG_DEBUG("file closing attempted with result %d", result);
 
 done:
     for (size_t i = 0; i < count; i++)
         if (sources[i].input) fclose(sources[i].input);
     free(sources);
+    LOG_DEBUG("all done with return %d", result);
     return result;
 }

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "compiler.h"
+#include "gmld_defs.h"
 #include "parser.h"
 #include "container.h"
 #include "emit.h"
@@ -403,6 +404,14 @@ static int emit_instructions(Compiler *c, FILE *input_file, ByteBuffer *out, boo
     return result;
 }
 
+static char*strcatconst(const char*s1, const char*s2)
+{
+    char*ret=strmkdyn(s1);
+    ret=realloc(ret, strlen(s1)+strlen(s2)+2);
+    strcat(ret, s2);
+    return ret;
+}
+
 static bool add_section(GmFile *gf, const char *name, SectionType type, SectionFlags flags) {
     GmSection section = {
         .stype = type,
@@ -418,16 +427,25 @@ static bool add_section(GmFile *gf, const char *name, SectionType type, SectionF
 }
 
 static bool init_sections(Compiler *c) {
-    if (!add_section(&c->gf, ".text", GMLD_TEXT, GMLD_READ | GMLD_EXECUTE) ||
-        !add_section(&c->gf, ".rodata", GMLD_RODATA, GMLD_READ) ||
-        !add_section(&c->gf, ".symtab", GMLD_SYMTAB, GMLD_READ) ||
-        !add_section(&c->gf, ".reloctab", GMLD_RELOCTAB, GMLD_READ))
+    LOG_DEBUG("attempting to init sections");
+    char *textname=strcatconst(".text", c->filename),
+        *rodataname=strcatconst(".rodata", c->filename),
+        *symtabname=strcatconst(".symtab", c->filename),
+        *reloctabname=strcatconst(".reloctab", c->filename);
+    if (!add_section(&c->gf, textname,        GMLD_TEXT, GMLD_READ | GMLD_EXECUTE) ||
+        !add_section(&c->gf, rodataname,      GMLD_RODATA, GMLD_READ) ||
+        !add_section(&c->gf, symtabname,      GMLD_SYMTAB, GMLD_READ) ||
+        !add_section(&c->gf, reloctabname,    GMLD_RELOCTAB, GMLD_READ)) ///wergweroiugwheoriuhwerotiuwherotiwutrowieurthwoeirrearealname
+    {
+        LOG_ERROR("couldn't add one of the sections");
         return false;
+    }
 
-    c->code = gmld_find_section(&c->gf, ".text");
-    c->rodata = gmld_find_section(&c->gf, ".rodata");
-    c->symtab = gmld_find_section(&c->gf, ".symtab");
-    c->reloctab = gmld_find_section(&c->gf, ".reloctab");
+    c->code = gmld_find_section(&c->gf, textname);
+    c->rodata = gmld_find_section(&c->gf, rodataname);
+    c->symtab = gmld_find_section(&c->gf, symtabname);
+    c->reloctab = gmld_find_section(&c->gf, reloctabname);
+    free(textname); free(rodataname); free(symtabname); free(reloctabname);
     return c->code && c->rodata && c->symtab && c->reloctab;
 }
 
@@ -466,9 +484,9 @@ static int link_modules(Compiler *modules, size_t count, FILE *out) {
 }
 
 int compiler_run(const SourceFile *sources, size_t count, FILE *out, bool gm2) {
-    if (!count || (!gm2 && count != 1)) return 1;
-    Compiler *modules = calloc(count, sizeof(*modules));
-    if (!modules) return 1;
+    if (!count || (!gm2 && count != 1)) { LOG_ERROR("invalid arguments"); return 1;};
+    Compiler *modules = calloc(count, sizeof(*modules)); //????
+    if (!modules) { LOG_ERROR("couldn't allocate modules"); return 1;}
     LabelTable exports = {0};
     int result = 1;
 
@@ -478,6 +496,7 @@ int compiler_run(const SourceFile *sources, size_t count, FILE *out, bool gm2) {
         c->module = i;
         c->exports = &exports;
         if (collect_labels(c, sources[i].input)) goto done;
+        LOG_DEBUG("got to initting sections");
         if (gm2 && (!collect_exports(c, &exports) || !init_sections(c) || !create_symtab(c)))
             goto done;
         if (find_entry(c, &c->entry)) goto done;
@@ -495,7 +514,8 @@ int compiler_run(const SourceFile *sources, size_t count, FILE *out, bool gm2) {
         if (gm2 && !prepare_sections(c)) goto done;
     }
 
-    if (gm2) result = link_modules(modules, count, out);
+    if (gm2) {result = link_modules(modules, count, out);
+    LOG_DEBUG("linked gm2 modules with result %d", result);}
     else result = write_file_v1(modules, &modules->text, modules->entry, out);
 
 done:
@@ -509,5 +529,6 @@ done:
     }
     label_table_free(&exports);
     free(modules);
+    LOG_DEBUG("done compiling with result %d", result);
     return result;
 }
