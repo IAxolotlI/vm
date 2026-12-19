@@ -1,0 +1,28 @@
+fn int find_max(int[] array) {
+    int max = 0;
+    int i = 0;
+    while (i < len(array)) {
+        if (array[i] > max) {
+            max = array[i];
+        }
+        i += 1;
+    }
+    return max;
+}
+
+fn int main() {
+    int[] a = int[10];
+    a[0] = 100;
+    a[1] = 101;
+    a[2] = -10;
+    a[3] = 5;
+    a[4] = 102;
+    a[5] = -102;
+    a[6] = -999999;
+    a[7] = -0;
+    a[8] = 123123;
+    a[9] = 0;
+    int res = find_max(a);
+    print(res);
+    return 0;
+}

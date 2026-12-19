@@ -5,6 +5,7 @@
 #include <inttypes.h>
 #include "logger.h"
 #include "gm.h"
+#include "gm2.h"
 #include "abi.h"
 #include "opcodes.h"
 #include "memory.h"
@@ -24,9 +25,16 @@ static bool vm_read_byte(Vm *vm, uint8_t *out) {
     return true;
 }
 
-static bool vm_data_offset(const Vm *vm, int64_t addr, uint64_t *out) {
+static bool vm_data_offset(const Vm *vm, int64_t addr, size_t *out, size_t *end) {
     if (addr < 0) return false;
 
+    if (vm->gm2) {
+        if ((uint64_t)addr >= vm->data_len) return false;
+        *out = (size_t)addr;
+        return gm2_data_limit(vm, *out, end);
+    }
+
+    *end = vm->data_len;
     uint64_t absolute = (uint64_t)addr;
     if (absolute < vm->code_len) return false;
 
@@ -327,6 +335,10 @@ void vm_execute_step(Vm *vm) {
             uint64_t raw;
             int64_t off;
             if (!vm_read_8byte(vm, &raw)) break;
+            if (vm->gm2) {
+                gm2_transfer(vm, raw, true);
+                break;
+            }
             memcpy(&off, &raw, sizeof(off));
             vm_call(vm, off);
             break;
@@ -335,6 +347,10 @@ void vm_execute_step(Vm *vm) {
         case OP_RET: {
             Word addr;
             if (!stack_pop(vm, &addr)) break;
+            if (vm->gm2) {
+                gm2_transfer(vm, addr, false);
+                break;
+            }
             if (addr >= vm->code_len) {
                 LOG_ERROR("RET out of boundaries: target=%" PRIu64
                         ", code_len=%zu", addr, vm->code_len);
@@ -550,7 +566,14 @@ void vm_execute_step(Vm *vm) {
             uint64_t imm;
             if (!vm_read_byte(vm, &dst) || !vm_read_8byte(vm, &imm)) break;
             int64_t addr;
-            memcpy(&addr, &imm, sizeof(addr));
+            if (vm->gm2) {
+                if (!gm2_data_address(vm, imm, &addr)) {
+                    vm->status = VM_FAULT_BAD_ADDR;
+                    break;
+                }
+            } else {
+                memcpy(&addr, &imm, sizeof(addr));
+            }
             vm->regs[dst] = nb_box_int(addr);
             break;
         }
@@ -563,11 +586,11 @@ void vm_execute_step(Vm *vm) {
                 break;
             }
 
-            uint64_t offset;
+            size_t offset, end;
             int64_t addr = nb_as_int(vm->regs[addr_reg]);
             int64_t idx  = nb_as_int(vm->regs[idx_reg]);
-            if (!vm_data_offset(vm, addr, &offset) || idx < 0
-                    || (uint64_t)idx >= vm->data_len - offset) {
+            if (!vm_data_offset(vm, addr, &offset, &end) || idx < 0
+                    || (uint64_t)idx >= end - offset) {
                 vm->status = VM_FAULT_OOB;
                 break;
             }
@@ -584,13 +607,13 @@ void vm_execute_step(Vm *vm) {
                 break;
             }
 
-            uint64_t offset;
-            if (!vm_data_offset(vm, nb_as_int(vm->regs[addr_reg]), &offset)) {
+            size_t offset, end;
+            if (!vm_data_offset(vm, nb_as_int(vm->regs[addr_reg]), &offset, &end)) {
                 vm->status = VM_FAULT_OOB;
                 break;
             }
 
-            while (offset < vm->data_len && vm->data[offset] != 0) {
+            while (offset < end && vm->data[offset] != 0) {
                 putchar(vm->data[offset++]);
             }
             putchar('\n');

@@ -1,0 +1,6 @@
+extern fn int sum(int a, int b);
+
+fn void print_sum(int a, int b) {
+    print("Sum:");
+    print(sum(a, b));
+}

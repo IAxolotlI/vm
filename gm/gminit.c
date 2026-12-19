@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include "gm.h"
+#include "gm2.h"
 #include "logger.h"
 #include "format.h"
 #include "abi.h"
@@ -53,6 +54,7 @@ bool vm_init(Vm *vm, size_t mem_size, size_t stack_size) {
 
 void vm_destroy(Vm *vm) {
     if (!vm) return;
+    gm2_destroy(vm->gm2);
     free(vm->mem);
     *vm = (Vm){0};
 }
@@ -101,9 +103,13 @@ uint8_t *load_program_from_file(Vm *vm, const char *input_file_path) {
     }
 
     uint32_t version = gm_get_u32(code + 4);
+    if (version == GM_ABI_VERSION_OVERRIDE) {
+        if (gm2_load(vm, code, file_size)) return code;
+        free(code);
+        return NULL;
+    }
     if (version != GM_FORMAT_VERSION) {
-        LOG_ERROR("Unsupported .gm version %u (expected %u)",
-                  version, GM_FORMAT_VERSION);
+        LOG_ERROR("Unsupported .gm version %u", version);
         free(code);
         return NULL;
     }

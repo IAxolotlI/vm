@@ -1,0 +1,6 @@
+extern fn void print_sum(int a, int b);
+
+fn int main() {
+    print_sum(19, 23);
+    return 0;
+}

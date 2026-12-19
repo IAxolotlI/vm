@@ -24,6 +24,7 @@ typedef enum {
 } VmStatus;
 
 typedef struct {
+    struct Gm2Program *gm2;
     Word          regs[REG_COUNT];
     const uint8_t *code;
     size_t        code_len;

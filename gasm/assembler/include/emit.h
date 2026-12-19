@@ -1,36 +1,35 @@
 #ifndef EMIT_H
 #define EMIT_H
 
-#include <inttypes.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
+#include "compiler.h"
+#include "format.h"
 #include "operand.h"
 #include "instr.h"
 
-static inline bool write_u8(FILE *out, uint8_t value) {
-    return fputc(value, out) != EOF;
+static inline bool write_u8(ByteBuffer *out, uint8_t value) {
+    if (out->count >= out->capacity) return false;
+    out->items[out->count++] = value;
+    return true;
 }
 
-static inline bool write_u64(FILE *out, uint64_t value) {
-    uint8_t bytes[8];
-    for (size_t i = 0; i < sizeof(bytes); i++) {
-        bytes[i] = (uint8_t)(value >> (8 * i));
-    }
-    return fwrite(bytes, 1, sizeof(bytes), out) == sizeof(bytes);
+static inline bool write_u64(ByteBuffer *out, uint64_t value) {
+    if (out->count > out->capacity || out->capacity - out->count < sizeof(value))
+        return false;
+
+    gm_put_u64(out->items + out->count, value);
+    out->count += sizeof(value);
+    return true;
 }
 
-static inline bool emit_operand(FILE *out, char sig, const Operand *op) {
+static inline bool emit_operand(ByteBuffer *out, char sig, const Operand *op) {
     switch (sig) {
         case 'r':
             if (op->kind != OPERAND_REG) return false;
             return write_u8(out, op->as.reg);
-
-        case 'i':
-            if (op->kind != OPERAND_INT) return false;
-            return write_u64(out, (uint64_t)op->as.i);
 
         case 'f': {
             if (op->kind != OPERAND_FLOAT) return false;
@@ -39,6 +38,7 @@ static inline bool emit_operand(FILE *out, char sig, const Operand *op) {
             return write_u64(out, bits);
         }
 
+        case 'i':
         case 'l':
         case 'a':
             if (op->kind != OPERAND_INT) return false;
@@ -49,7 +49,7 @@ static inline bool emit_operand(FILE *out, char sig, const Operand *op) {
     }
 }
 
-static inline bool emit_instr(FILE *out, const Instr *ins) {
+static inline bool emit_instr(ByteBuffer *out, const Instr *ins) {
     if (!ins->info) return false;
 
     const char *sig = ins->info->sig;

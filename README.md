@@ -4,12 +4,59 @@
 
 ## Сборка и запуск
 
-```sh
-./build.sh --build                        # собрать build/gasm и build/gme
-./build.sh --examples                     # выполнить examples/*.gasm после --build
+### От исходного кода до запуска на GM1 и GM2
 
-./build/gasm examples/arith.gasm -o arith.gm
-./build/gme arith.gm
+Из корня проекта можно запустить пример с факториалом или указать свой файл.
+
+```sh
+./run.sh
+./run.sh --gm1 high-level-compiler/test.txt
+./run.sh --gm2 high-level-compiler/test.txt
+```
+
+Без флага используется GM2. Без пути к файлу запускается пример с факториалом.
+Скрипт собирает инструменты через CMake, компилирует каждый исходник отдельно с помощью `GenericCompiler`, передаёт все полученные файлы в `gasm` и запускает результат в `gme`.
+
+### Запуск программы из нескольких файлов
+
+GM2 позволяет передать несколько исходников в любом порядке. Запустите пример из корня проекта.
+
+```sh
+./run.sh --gm2 examples/main.txt examples/math.txt examples/utils.txt
+```
+
+В `main.txt` функция `main` вызывает `print_sum` из `utils.txt`. Та вызывает `sum` из `math.txt` и выводит результат.
+
+```text
+Sum:
+42
+```
+
+### Режимы ассемблера
+
+Ассемблер поддерживает два режима. По умолчанию `gasm` выбирает GM1 и принимает один файл. В GM2 он разрешает ссылки внутри каждого файла, затем объединяет модули через `gmld_resolve_merge()` и записывает один исполняемый файл.
+
+```bash
+gasm input.gasm -o output.gm
+gasm --gm2 input.gasm -o output.gm
+gasm --gm2 main.gasm math.gasm utils.gasm -o output.gm
+```
+
+В GM2 нужна ровно одна метка `start` в любом из файлов. Метки с начальным `_` локальны для файла. Остальные должны быть уникальны во всей программе. Инструкции `call` и `load_addr` могут ссылаться на другие модули, а `jmp`, `jz` и `jnz` работают внутри текущей секции. Версию файла `gme` определяет автоматически.
+
+Для сборки нужны Bash, CMake 3.25+, компилятор C и компилятор со стандартной библиотекой C++23.
+В `build/run/` остаются `program.gm` и ассемблерные файлы `program.gasm`, `program.1.gasm` и далее.
+Для запуска нужна функция `main`. При неразрешённых внешних ссылках сборка остановится до запуска VM.
+
+### Программы на ассемблере
+
+```sh
+cmake -S . -B build
+cmake --build build --target gasm gme
+
+./build/bin/gasm examples/arith.gasm -o arith.gm          # GM1
+./build/bin/gasm --gm2 examples/arith.gasm -o arith2.gm   # GM2 с меткой start
+./build/bin/gme arith2.gm
 ```
 
 Требуются gcc и POSIX `getline`/`strndup`.

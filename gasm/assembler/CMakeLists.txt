@@ -8,5 +8,5 @@ add_library(assembler STATIC
     src/operand.c
     src/parser.c
 )
-target_include_directories(assembler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(assembler PUBLIC common logger interface)
+target_include_directories(assembler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/gmld)
+target_link_libraries(assembler PUBLIC common interface linker)
