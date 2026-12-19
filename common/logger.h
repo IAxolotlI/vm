@@ -69,19 +69,19 @@ static void LOGGER_SET_DEBUG(int fl)
     fprintf(stderr, "%s:%d:%d: [WARNING]: " fmt "\n", (loc).file, (loc).line, (loc).col, ##__VA_ARGS__)
 #define LOG_ERROR(fmt, ...) \
     if(LOGGER_STATE&LOGGER_ENABLE_ERRORS)\
-    fprintf(stderr, "%s:%d: [ERROR]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+    fprintf(stderr, "%s:%d: [ERROR]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__);
 #define LOG_BUG(fmt, ...) \
-    if(LOGGER_STATE&LOGGER_ENABLE_BUG)\
-    fprintf(stderr, "%s:%d: [BUG]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+	do { if(LOGGER_STATE&LOGGER_ENABLE_BUG)\
+    fprintf(stderr, "%s:%d: [BUG]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__); }while(false)
 #define LOG_DEBUG(fmt, ...) \
-    if(LOGGER_STATE&LOGGER_ENABLE_DEBUG)\
-    fprintf(stderr, "%s:%d: [DEBUG]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+	do { if(LOGGER_STATE&LOGGER_ENABLE_BUG)\
+    fprintf(stderr, "%s:%d: [DEBUG]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__); }while(false)
 #define LOG_INFO(fmt, ...) \
-    if(LOGGER_STATE&LOGGER_ENABLE_INFO)\
-    fprintf(stderr, "%s:%d: [INFO]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+	do { if(LOGGER_STATE&LOGGER_ENABLE_BUG)\
+    fprintf(stderr, "%s:%d: [INFO]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__); }while(false)
 #define LOG_WARNING(fmt, ...) \
-    if(LOGGER_STATE&LOGGER_ENABLE_WARNINGS)\
-    fprintf(stderr, "%s:%d: [WARNING]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+	do { if(LOGGER_STATE&LOGGER_ENABLE_BUG)\
+    fprintf(stderr, "%s:%d: [WARNING]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__); }while(false)
 
 
 #endif

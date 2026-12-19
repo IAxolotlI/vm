@@ -21,7 +21,7 @@ static bool same_file(FILE *input, const char *output) {
 }
 
 int main(int argc, char **argv) {
-    LOGGER_STATE_MODIFY(LOGGER_ENABLE_WARNINGS|LOGGER_ENABLE_ERRORS|LOGGER_ENABLE_DEBUG|LOGGER_ENABLE_INFO);
+    //LOGGER_STATE_MODIFY(LOGGER_ENABLE_WARNINGS|LOGGER_ENABLE_ERRORS|LOGGER_ENABLE_DEBUG|LOGGER_ENABLE_INFO);
     if (argc == 1) {
         usage(stdout, argv[0]);
         return 0;

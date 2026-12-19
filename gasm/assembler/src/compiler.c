@@ -514,8 +514,8 @@ int compiler_run(const SourceFile *sources, size_t count, FILE *out, bool gm2) {
         if (gm2 && !prepare_sections(c)) goto done;
     }
 
-    if (gm2) result = link_modules(modules, count, out);
-    LOG_DEBUG("linked gm2 modules with result %d", result);
+    if (gm2) {result = link_modules(modules, count, out);
+    LOG_DEBUG("linked gm2 modules with result %d", result);}
     else result = write_file_v1(modules, &modules->text, modules->entry, out);
 
 done:
